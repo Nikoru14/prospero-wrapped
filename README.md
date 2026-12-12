@@ -16,6 +16,7 @@ PS5 ── prospero-wrapped.elf (payload, port 8686) ── read-only API ──
 | Stat | Source | Notes |
 |---|---|---|
 | Users | `/user/home/<8-hex id>/` + `sceUserServiceGetUserName` | |
+| Profile picture, Online ID | `/system_data/priv/cache/profile/0x<ID>/avatar.png`, `online.json` | only users with a cached PSN profile |
 | Game names | `app.db` tables with `titleId` + `titleName` | |
 | Hours per game | `app.db` per-user table with `playedTimeOnConsole` | **lifetime** total; filtered to games last played in the chosen year when the table has a last-played column |
 | Sessions, months, hour of day, streak, longest session | `sl2_log.db` `tbl_log`, event `ApplicationSessionEndBi` | the console keeps only **weeks** of sessions |
@@ -25,7 +26,7 @@ PS5 ── prospero-wrapped.elf (payload, port 8686) ── read-only API ──
 Paths and schema notes come from [phantomptr/ps5upload](https://github.com/phantomptr/ps5upload) (GPLv3), which reads these on 13.60 consoles. Table and column names are found by shape at runtime, not hard-coded.
 
 ## Use it
-1. Jailbreak the console and start an ELF loader (port 9021).
+1. Jailbreak the console, load kstuff (or your HEN; the payload needs kernel R/W to read system databases) and start an ELF loader (port 9021).
 2. Send `prospero-wrapped.elf`, using your payload sender or `make -C payload send PS5_HOST=<PS5 IP>`.
 3. On your phone or PC (same network) open `http://<PS5 IP>:8686`.
 4. Pick a user and a year. When you're done, open `http://<PS5 IP>:8686/api/quit` to stop the payload.
@@ -44,10 +45,11 @@ WRAPPED_ROOT=/path/to/fake/console ./prospero-wrapped-host   # serves a fake con
 ## API (payload)
 | | |
 |---|---|
-| `GET /api/users` | `{users:[{id, uid, name}]}` |
+| `GET /api/users` | `{elevated, users:[{id, uid, name, onlineId, firstName, lastName, avatar}]}` |
 | `POST /api/sql?db=app\|sl2` | body: one read-only SQL statement → `{columns, rows, truncated}` |
 | `GET /api/ls?path=` | folder listing under `/user/home`, `/user/appmeta`, `/user/trophy[2]`, `/system_data/priv/mms` |
 | `GET /api/file?path=` | files under `/user/appmeta` (icons) |
+| `GET /api/avatar?id=` | a user's profile picture |
 | `GET /api/quit` | stop the payload |
 
 The server has no login: anyone on your network can read these while it runs. Stop it when you're done.

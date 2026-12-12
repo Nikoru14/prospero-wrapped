@@ -124,7 +124,11 @@
     transition: transform .2s, border-color .2s; color: #fff; font: inherit; animation: rise .6s var(--ease) both; }
   #picker .user:hover, #picker .user:focus { transform: translateY(-4px); border-color: #fff; outline: none; }
   #picker .avatar { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center;
-    font-size: 28px; font-weight: 900; background: linear-gradient(135deg, #7b2ff7, #f72585); }
+    font-size: 28px; font-weight: 900; background: linear-gradient(135deg, #7b2ff7, #f72585); overflow: hidden; }
+  #picker .avatar img, .pfp img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #picker .oid { display: block; opacity: .65; font-size: 12px; margin-top: 3px; }
+  .pfp { width: clamp(84px, 14vw, 120px); height: clamp(84px, 14vw, 120px); border-radius: 50%; overflow: hidden; margin: 0 auto 16px;
+    box-shadow: 0 0 0 4px rgba(255,255,255,.85), 0 20px 60px rgba(0,0,0,.45); }
   #picker select, #picker .ghost { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
   #picker .msg { margin-top: 16px; opacity: .85; min-height: 1.4em; }
   #picker .err { color: #ffb3c1; white-space: pre-wrap; text-align: left; font-size: 14px; }
@@ -157,6 +161,7 @@ function present(D) {
   const date = s => s ? new Date(s + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '';
   const d = s => `style="--d:${s}s"`;
   const count = n => `<span data-count="${Number(n) || 0}">0</span>`;
+  const pfp = s => D.avatar ? `<div class="pfp a pop" ${d(s)}><img src="${esc(D.avatar)}" alt="" onerror="this.parentNode.remove()"></div>` : '';
   const foot = (t, s = 2.6) => t ? `<p class="foot a" ${d(s)}>${esc(t)}</p>` : '';
   const icon = (src, title, cls = '') => src
     ? `<img class="icon ${cls}" src="${esc(src)}" alt="" onerror="this.outerHTML='<div class=&quot;icon ${cls} ph&quot;>${esc((title || '?')[0])}</div>'">`
@@ -178,10 +183,12 @@ function present(D) {
 
   // 1. Intro
   add(['#0a0f3c', '#2f3cff', '#7b2ff7', '#00c2ff'], `
+    ${pfp(.1)}
     <div class="kicker a" ${d(.2)}>Your year in games</div>
     <div class="mega a zoom" ${d(.5)}>${esc(D.year || new Date().getFullYear())}</div>
     <div class="big a" ${d(1.2)}>Wrapped</div>
-    <p class="sub a" ${d(1.8)}>${D.username ? esc(D.username) + ', let’s' : 'Let’s'} look back.</p>`);
+    <p class="sub a" ${d(1.8)}>${D.username ? esc(D.username) + ', let’s' : 'Let’s'} look back.</p>
+    ${D.online_id && D.online_id !== D.username ? `<p class="sub a" style="--d:2.1s;opacity:.65;font-size:15px">${esc(D.online_id)}</p>` : ''}`);
 
   // Playtime (only if data exists)
   if (D.playtime_hours) add(['#001219', '#0a9396', '#94d2bd', '#005f73'], `
@@ -311,6 +318,7 @@ function present(D) {
                  ['Top game', top && esc(top.title)], ['Games', T.games_played != null && fmt(T.games_played)],
                  ['Rarest', r && esc(r.rarity_pct) + '%'], ['Best streak', D.streak && D.streak.days && D.streak.days + ' days']].filter(s => s[1]).slice(0, 6);
   add(['#05060f', '#7b2ff7', '#f72585', '#00c2ff'], `
+    ${pfp(.1)}
     <div class="kicker a" ${d(.2)}>That’s a wrap</div>
     <div class="big a" ${d(.5)}>${D.username ? esc(D.username) + '’s ' : ''}${esc(D.year || '')} in games</div>
     <div class="summary">${stats.map(([k, v], i) => `<div class="stat a pop" ${d(1 + i * .15)}><span>${k}</span><b>${v}</b></div>`).join('')}</div>
@@ -449,7 +457,8 @@ const L = {
 };
 
 async function analyze(user, year, log) {
-  const D = { live: true, year, username: user.name || '', unit: 'hours', totals: {} };
+  const D = { live: true, year, username: user.name || '', online_id: user.onlineId || '', unit: 'hours', totals: {},
+              avatar: user.avatar ? `/api/avatar?id=${user.id}` : '' };
   const forms = [String(user.uid), user.id.toLowerCase(), user.id.toUpperCase(), user.uid.toString(16)];
   const isMe = v => v != null && (forms.includes(String(v)) || forms.includes(String(v).toLowerCase()) || Number(v) === user.uid);
 
@@ -607,8 +616,8 @@ async function liveBoot() {
   picker.style.display = 'flex';
   const yearNow = new Date().getFullYear();
   box.innerHTML = '<h1>Prospero Wrapped</h1><div class="spinner"></div><p class="msg">Asking your PS5 who plays here…</p>';
-  let users;
-  try { ({ users } = await L.api('/api/users')); }
+  let users, elevated;
+  try { ({ users, elevated } = await L.api('/api/users')); }
   catch (e) {
     box.innerHTML = `<h1>Prospero Wrapped</h1><p class="msg err">Could not reach the Prospero Wrapped payload.\n${L.esc(e.message)}\n\nOpen this page from http://&lt;PS5 IP&gt;:8686 while the payload is running, or open it with a data.js file next to it.</p>`;
     return;
@@ -619,8 +628,8 @@ async function liveBoot() {
       <p class="sub">Who’s watching?</p>
       <div class="users">${users.map((u, i) => `
         <button class="user" data-i="${i}" style="animation-delay:${i * .08}s">
-          <div class="avatar">${L.esc((u.name || '?')[0].toUpperCase())}</div>
-          <b>${L.esc(u.name || 'User ' + u.id)}</b></button>`).join('') || '<p>No users found in /user/home.</p>'}
+          <div class="avatar">${u.avatar ? `<img src="/api/avatar?id=${L.esc(u.id)}" alt="" onerror="this.replaceWith(document.createTextNode('${L.esc((u.name || '?')[0].toUpperCase())}'))">` : L.esc((u.name || '?')[0].toUpperCase())}</div>
+          <b>${L.esc(u.name || 'User ' + u.id)}</b>${u.onlineId && u.onlineId !== u.name ? `<small class="oid">${L.esc(u.onlineId)}</small>` : ''}</button>`).join('') || '<p>No users found in /user/home.</p>'}
       </div>
       <label>Year <select id="yr">${[0, 1, 2].map(k => `<option>${yearNow - k}</option>`).join('')}</select></label>
       <button class="ghost" id="diag">Download diagnostics</button>
@@ -633,7 +642,7 @@ async function liveBoot() {
     try { present(await analyze(u, year, m => { const st = box.querySelector('#st'); if (st) st.textContent = m; })); }
     catch (e) { render(`<span class="err">${L.esc(e.message)}</span>`); }
   };
-  render();
+  render(elevated === false ? '<span class="err">The payload could not raise its privileges, so system databases may be unreadable. Load kstuff (or your HEN) first, then send the payload again.</span>' : '');
 }
 
 if (window.WRAPPED_DATA) present(window.WRAPPED_DATA);

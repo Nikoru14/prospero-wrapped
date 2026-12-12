@@ -9,6 +9,7 @@
  *                          session log (X=sl2); body = the SQL. Answers {columns, rows}.
  *   GET  /api/ls?path=P    list a folder under an allowed root
  *   GET  /api/file?path=P  a file under /user/appmeta/ (game icons)
+ *   GET  /api/avatar?id=H  a user's profile picture from the system's profile cache
  *   GET  /api/quit         stop the payload
  *
  * Nothing is ever written to the console: databases are opened read-only.
@@ -55,7 +56,9 @@ static int user_name(int uid, char *out, size_t cap) {
     return 0;
 }
 static void notify(const char *msg) { fprintf(stderr, "[notify] %s\n", msg); }
+static int g_elevated = 1;
 #else
+#include <ps5/kernel.h>
 int sceUserServiceInitialize(void *params);
 int sceUserServiceGetUserName(int user_id, char *name, size_t size);
 typedef struct {
@@ -73,6 +76,31 @@ static void notify(const char *msg) {
     memset(&req, 0, sizeof req);
     snprintf(req.message, sizeof req.message, "%s", msg);
     sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
+}
+
+/* Root credentials, every Sony capability, the system authid, and the process re-rooted at the
+ * real filesystem root: without them /system_data/priv cannot be read. Same sequence as
+ * phantomptr/ps5upload (runtime_apply_ucred_jailbreak); needs a loader with kernel R/W. */
+static int g_elevated = -1;
+static void elevate(void) {
+    static const uint8_t caps[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    static const uint8_t attrs[32] = {0, 0, 0, 0x80};
+    int rc = 0;
+    rc |= kernel_set_ucred_uid(-1, 0);
+    rc |= kernel_set_ucred_ruid(-1, 0);
+    rc |= kernel_set_ucred_svuid(-1, 0);
+    rc |= kernel_set_ucred_rgid(-1, 0);
+    rc |= kernel_set_ucred_svgid(-1, 0);
+    rc |= kernel_set_ucred_caps(-1, caps);
+    rc |= kernel_set_ucred_attrs(-1, attrs);
+    rc |= kernel_set_ucred_authid(-1, 0x4800000000000006ull);
+    intptr_t root = kernel_get_root_vnode();
+    if (root) {
+        rc |= kernel_set_proc_rootdir(-1, root);
+        rc |= kernel_set_proc_jaildir(-1, root);
+    } else rc = -1;
+    g_elevated = rc == 0 ? 1 : 0;
 }
 #endif
 
@@ -204,7 +232,80 @@ static const char *const LS_ROOTS[] = {"/user/home", "/user/appmeta", "/user/tro
                                        "/system_data/priv/mms", NULL};
 static const char *const FILE_ROOTS[] = {"/user/appmeta", NULL};
 
-/* ── /api/users ──────────────────────────────────────────────────────── */
+/* ── /api/users and profiles ─────────────────────────────────────────── */
+
+/* The system's profile cache for a user: avatar.png, picture.png and online.json (PSN details). */
+static void profile_path(char *out, size_t cap, unsigned uid, const char *file) {
+    char p[160];
+    snprintf(p, sizeof p, "/system_data/priv/cache/profile/0x%08X/%s", uid, file);
+    cpath(out, cap, p);
+}
+
+/* Copy the string value of "key" in a small JSON text into out ("" when missing). */
+static void json_field(const char *text, const char *key, char *out, size_t cap) {
+    out[0] = '\0';
+    char pat[64];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = text ? strstr(text, pat) : NULL;
+    if (!p) return;
+    p += strlen(pat);
+    while (*p == ' ' || *p == ':' || *p == '\t') p++;
+    if (*p != '"') return;
+    p++;
+    size_t o = 0;
+    while (*p && *p != '"' && o + 1 < cap) {
+        if (*p == '\\' && p[1]) p++;
+        out[o++] = *p++;
+    }
+    out[o] = '\0';
+}
+
+static char *read_small(const char *path, size_t max) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return NULL;
+    char *buf = malloc(max + 1);
+    ssize_t n = buf ? read(fd, buf, max) : -1;
+    close(fd);
+    if (n < 0) {
+        free(buf);
+        return NULL;
+    }
+    buf[n] = '\0';
+    return buf;
+}
+
+static void api_avatar(int fd, const char *query) {
+    char id[16] = "";
+    qparam(query, "id", id, sizeof id);
+    int ok = strlen(id) == 8;
+    for (int i = 0; ok && i < 8; i++) ok = isxdigit((unsigned char)id[i]) != 0;
+    if (!ok) {
+        respond_err(fd, 400, "bad user id");
+        return;
+    }
+    unsigned uid = (unsigned)strtoul(id, NULL, 16);
+    const char *names[] = {"avatar.png", "picture.png"};
+    for (int k = 0; k < 2; k++) {
+        char path[700];
+        profile_path(path, sizeof path, uid, names[k]);
+        int in = open(path, O_RDONLY);
+        struct stat sb;
+        if (in < 0) continue;
+        if (fstat(in, &sb) == 0 && S_ISREG(sb.st_mode) && sb.st_size > 0 && sb.st_size < MAX_FILE) {
+            char *data = malloc((size_t)sb.st_size);
+            ssize_t got = 0, r;
+            while (data && got < sb.st_size && (r = read(in, data + got, (size_t)(sb.st_size - got))) > 0) got += r;
+            close(in);
+            if (data && got == sb.st_size) respond(fd, 200, "image/png", data, (size_t)got);
+            else respond_err(fd, 500, "cannot read avatar");
+            free(data);
+            return;
+        }
+        close(in);
+    }
+    respond_err(fd, 404, "no avatar");
+}
+
 
 static void api_users(int fd) {
     char dir[600];
@@ -215,7 +316,7 @@ static void api_users(int fd) {
         return;
     }
     buf_t b = {0};
-    bputs(&b, "{\"users\":[");
+    bprintf(&b, "{\"elevated\":%s,\"users\":[", g_elevated == 1 ? "true" : "false");
     int first = 1;
     struct dirent *e;
     while ((e = readdir(d))) {
@@ -230,7 +331,25 @@ static void api_users(int fd) {
         bjson(&b, e->d_name);
         bprintf(&b, ",\"uid\":%u,\"name\":", uid);
         bjson(&b, name);
-        bputs(&b, "}");
+        char path[700], online_id[64] = "", fname[64] = "", lname[64] = "";
+        profile_path(path, sizeof path, uid, "online.json");
+        char *oj = read_small(path, 65536);
+        json_field(oj, "onlineId", online_id, sizeof online_id);
+        json_field(oj, "firstName", fname, sizeof fname);
+        json_field(oj, "lastName", lname, sizeof lname);
+        free(oj);
+        bputs(&b, ",\"onlineId\":");
+        bjson(&b, online_id);
+        bputs(&b, ",\"firstName\":");
+        bjson(&b, fname);
+        bputs(&b, ",\"lastName\":");
+        bjson(&b, lname);
+        int has_avatar = 0;
+        profile_path(path, sizeof path, uid, "avatar.png");
+        has_avatar |= access(path, R_OK) == 0;
+        profile_path(path, sizeof path, uid, "picture.png");
+        has_avatar |= access(path, R_OK) == 0;
+        bprintf(&b, ",\"avatar\":%s}", has_avatar ? "true" : "false");
         first = 0;
     }
     closedir(d);
@@ -241,26 +360,77 @@ static void api_users(int fd) {
 
 /* ── /api/sql ────────────────────────────────────────────────────────── */
 
-static int open_ro(const char *path, sqlite3 **db) {
+static int try_open(const char *path, int flags, sqlite3 **db, char *err, size_t cap, const char *how) {
     *db = NULL;
-    if (access(path, R_OK) != 0) return -1;
-    if (sqlite3_open_v2(path, db, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK) {
+    int rc = sqlite3_open_v2(path, db, flags, NULL);
+    if (rc == SQLITE_OK) {
         sqlite3_busy_timeout(*db, 3000);
         sqlite3_stmt *st = NULL;
-        if (sqlite3_prepare_v2(*db, "SELECT 1 FROM sqlite_master LIMIT 1", -1, &st, NULL) == SQLITE_OK) {
-            int rc = sqlite3_step(st);
+        rc = sqlite3_prepare_v2(*db, "SELECT 1 FROM sqlite_master LIMIT 1", -1, &st, NULL);
+        if (rc == SQLITE_OK) {
+            rc = sqlite3_step(st);
             sqlite3_finalize(st);
             if (rc == SQLITE_ROW || rc == SQLITE_DONE) return 0;
         }
     }
-    if (*db) sqlite3_close(*db);
-    /* Locked by the system (or no rights to its -shm file): read it as an immutable snapshot. */
-    char uri[700];
-    snprintf(uri, sizeof uri, "file:%s?immutable=1", path);
-    if (sqlite3_open_v2(uri, db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, NULL) == SQLITE_OK) return 0;
+    size_t l = strlen(err);
+    snprintf(err + l, cap - l, "%s%s: %s (%d, errno %d)", l ? "; " : "", how,
+             *db ? sqlite3_errmsg(*db) : "open failed", rc, *db ? sqlite3_system_errno(*db) : errno);
     if (*db) sqlite3_close(*db);
     *db = NULL;
     return -1;
+}
+
+static int copy_file(const char *src, const char *dst) {
+    int in = open(src, O_RDONLY);
+    if (in < 0) return -1;
+    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        close(in);
+        return -1;
+    }
+    char buf[65536];
+    ssize_t r;
+    int rc = 0;
+    while ((r = read(in, buf, sizeof buf)) > 0)
+        if (write(out, buf, (size_t)r) != r) {
+            rc = -1;
+            break;
+        }
+    if (r < 0) rc = -1;
+    close(in);
+    close(out);
+    return rc;
+}
+
+/* Read-only open: directly, then as an immutable snapshot, then from a private copy of the file
+ * (and its write-ahead log) in /data/prospero-wrapped. On failure `err` says what each try hit. */
+static int open_ro(const char *path, const char *tag, sqlite3 **db, char *err, size_t cap) {
+    err[0] = '\0';
+    if (access(path, R_OK) != 0) {
+        snprintf(err, cap, "cannot read %s (errno %d: %s)%s", path, errno, strerror(errno),
+                 g_elevated == 1 ? "" : "; privilege elevation failed: is kstuff/kernel R/W loaded?");
+        return -1;
+    }
+    if (try_open(path, SQLITE_OPEN_READONLY, db, err, cap, "read-only") == 0) return 0;
+    char uri[700];
+    snprintf(uri, sizeof uri, "file:%s?immutable=1", path);
+    if (try_open(uri, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, db, err, cap, "immutable") == 0) return 0;
+
+    char dir[600], copy[700], src_wal[700], dst_wal[720];
+    cpath(dir, sizeof dir, "/data/prospero-wrapped");
+    mkdir(dir, 0755);
+    snprintf(copy, sizeof copy, "%s/%s.db", dir, tag);
+    snprintf(src_wal, sizeof src_wal, "%s-wal", path);
+    snprintf(dst_wal, sizeof dst_wal, "%s-wal", copy);
+    unlink(dst_wal);
+    if (copy_file(path, copy) != 0) {
+        size_t l = strlen(err);
+        snprintf(err + l, cap - l, "; copy to %s failed (errno %d)", copy, errno);
+        return -1;
+    }
+    copy_file(src_wal, dst_wal); /* may not exist */
+    return try_open(copy, SQLITE_OPEN_READONLY, db, err, cap, "copy");
 }
 
 static void api_sql(int fd, const char *query, const char *body) {
@@ -273,8 +443,9 @@ static void api_sql(int fd, const char *query, const char *body) {
         return;
     }
     sqlite3 *db;
-    if (open_ro(path, &db) != 0) {
-        respond_err(fd, 404, "cannot open database");
+    char err[1200];
+    if (open_ro(path, which, &db, err, sizeof err) != 0) {
+        respond_err(fd, 500, err);
         return;
     }
     sqlite3_stmt *st = NULL;
@@ -445,6 +616,7 @@ static void handle(int fd) {
     else if (!strcmp(method, "POST") && !strcmp(target, "/api/sql")) api_sql(fd, query, body);
     else if (!strcmp(target, "/api/ls")) api_ls(fd, query);
     else if (!strcmp(target, "/api/file")) api_file(fd, query);
+    else if (!strcmp(target, "/api/avatar")) api_avatar(fd, query);
     else if (!strcmp(target, "/api/quit")) {
         respond(fd, 200, "application/json", "{\"ok\":true}", 11);
         notify("Prospero Wrapped stopped");
@@ -462,6 +634,7 @@ int main(void) {
     const char *root = getenv("WRAPPED_ROOT");
     if (root) snprintf(g_root, sizeof g_root, "%s", root);
 #else
+    elevate();
     sceUserServiceInitialize(NULL);
 #endif
     int port = PORT;
