@@ -1,0 +1,8 @@
+# console dumps and generated personal data
+dumps/
+*.db
+*.db-wal
+*.db-journal
+icons/
+data.local.js
+__pycache__/

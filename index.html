@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wrapped</title>
+<style>
+  :root { --ease: cubic-bezier(.2,.8,.2,1); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #05060f; color: #fff; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: fixed; inset: 0; user-select: none; touch-action: manipulation; }
+
+  /* story-style progress bars */
+  #progress { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; gap: 5px; z-index: 20; }
+  #progress .seg { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #progress .fill { height: 100%; width: 0; background: #fff; }
+  #sampleTag { position: absolute; top: 28px; right: 16px; z-index: 20; font-size: 11px; letter-spacing: .1em;
+    text-transform: uppercase; background: rgba(0,0,0,.35); padding: 4px 8px; border-radius: 4px; display: none; }
+  #paused { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 20; font-size: 12px;
+    letter-spacing: .15em; text-transform: uppercase; opacity: 0; transition: opacity .3s; }
+  #stage.is-paused #paused { opacity: .7; }
+
+  /* slides */
+  .slide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    opacity: 0; transform: scale(1.04); transition: opacity .6s var(--ease), transform .8s var(--ease); pointer-events: none; overflow: hidden; }
+  .slide.active { opacity: 1; transform: none; pointer-events: auto; }
+  .slide.leaving { opacity: 0; transform: scale(.96); }
+  .content { position: relative; z-index: 2; width: min(760px, 90vw); text-align: center; }
+
+  /* animated gradient backgrounds */
+  .bg { position: absolute; inset: 0; z-index: 0; background: var(--c0); }
+  .blob { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(80px); opacity: .75; }
+  .blob.b1 { background: var(--c1); top: -30vmax; left: -20vmax; animation: drift1 16s ease-in-out infinite alternate; }
+  .blob.b2 { background: var(--c2); bottom: -35vmax; right: -25vmax; animation: drift2 19s ease-in-out infinite alternate; }
+  .blob.b3 { background: var(--c3); top: 30%; left: 40%; width: 40vmax; height: 40vmax; opacity: .5; animation: drift3 13s ease-in-out infinite alternate; }
+  @keyframes drift1 { to { transform: translate(25vw, 20vh) scale(1.2); } }
+  @keyframes drift2 { to { transform: translate(-30vw, -15vh) scale(.9); } }
+  @keyframes drift3 { to { transform: translate(-35vw, 15vh) scale(1.3); } }
+
+  /* floating geometric shapes */
+  .shapes { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  .shape { position: absolute; width: var(--s); height: var(--s); opacity: .18; animation: float var(--t) ease-in-out infinite alternate; }
+  .shape svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 6; }
+  @keyframes float { from { transform: translateY(0) rotate(0); } to { transform: translateY(-40px) rotate(40deg); } }
+
+  /* entrance animations, replayed every time a slide becomes active */
+  .a { opacity: 0; }
+  .active .a { animation: rise .9s var(--ease) var(--d, 0s) both; }
+  .active .a.pop { animation-name: pop; animation-duration: .8s; }
+  .active .a.left { animation-name: fromLeft; }
+  .active .a.zoom { animation-name: zoom; animation-duration: 1.2s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.3); } 70% { opacity: 1; transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes fromLeft { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: none; } }
+  @keyframes zoom { 0% { opacity: 0; transform: scale(2.2) rotate(-8deg); filter: blur(12px); } 100% { opacity: 1; transform: none; filter: none; } }
+
+  /* type */
+  .kicker { font-size: clamp(14px, 2.2vw, 20px); letter-spacing: .25em; text-transform: uppercase; opacity: .85; font-weight: 600; }
+  .mega { font-size: clamp(72px, 18vw, 200px); font-weight: 900; line-height: .95; letter-spacing: -.04em; margin: 12px 0; font-variant-numeric: tabular-nums; }
+  .big { font-size: clamp(36px, 7vw, 72px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; margin: 10px 0; }
+  .sub { font-size: clamp(16px, 2.6vw, 24px); opacity: .9; line-height: 1.4; margin-top: 10px; }
+  .hl { background: linear-gradient(90deg, #fff, #ffe27a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* trophy tiers */
+  .tiers { display: flex; justify-content: center; gap: clamp(10px, 3vw, 28px); margin-top: 28px; flex-wrap: wrap; }
+  .tier { min-width: 92px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.1); backdrop-filter: blur(6px); }
+  .tier b { display: block; font-size: clamp(24px, 4vw, 36px); font-variant-numeric: tabular-nums; }
+  .tier span { font-size: 12px; letter-spacing: .15em; text-transform: uppercase; opacity: .8; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
+  /* game icons */
+  .icon { width: 96px; height: 96px; border-radius: 18px; object-fit: cover; flex: none; }
+  .icon.xl { width: clamp(160px, 30vw, 260px); height: clamp(160px, 30vw, 260px); border-radius: 32px; margin: 18px auto; box-shadow: 0 30px 80px rgba(0,0,0,.5); display: block; }
+  .icon.sm { width: 56px; height: 56px; border-radius: 12px; }
+  .ph { display: flex; align-items: center; justify-content: center; font-weight: 900; background: linear-gradient(135deg, rgba(255,255,255,.35), rgba(255,255,255,.08)); color: #fff; }
+  .icon.xl.ph { font-size: 96px; } .icon.sm.ph { font-size: 24px; } .icon.ph { font-size: 40px; }
+
+  /* top-5 list */
+  .list { text-align: left; margin-top: 22px; display: grid; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,.22); }
+  .row .rank { font-size: 28px; font-weight: 900; width: 34px; text-align: center; opacity: .9; }
+  .row .meta { flex: 1; min-width: 0; }
+  .row .name { font-weight: 700; font-size: clamp(16px, 2.4vw, 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .track { height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); margin-top: 6px; overflow: hidden; }
+  .row .bar-h { height: 100%; background: #fff; border-radius: 3px; transform: scaleX(0); transform-origin: left; }
+  .active .row .bar-h { animation: growX 1.1s var(--ease) var(--d) both; }
+  .row .num { font-weight: 800; font-variant-numeric: tabular-nums; }
+  @keyframes growX { to { transform: scaleX(1); } }
+
+  /* platinum grid */
+  .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 24px; }
+  .card { width: 104px; text-align: center; }
+  .card .icon { margin: 0 auto 6px; box-shadow: 0 0 0 3px #d9e6ff, 0 10px 30px rgba(0,0,0,.4); }
+  .card small { display: block; font-size: 12px; opacity: .85; line-height: 1.25; }
+
+  /* charts */
+  .chart { display: flex; align-items: flex-end; justify-content: center; gap: clamp(3px, 1vw, 10px); height: clamp(160px, 32vh, 280px); margin-top: 28px; }
+  .chart .col { flex: 1; max-width: 46px; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+  .chart .bar { width: 100%; border-radius: 6px 6px 2px 2px; background: rgba(255,255,255,.45); transform: scaleY(0); transform-origin: bottom; }
+  .chart .bar.peak { background: #fff; box-shadow: 0 0 24px rgba(255,255,255,.7); }
+  .active .chart .bar { animation: growY 1s var(--ease) var(--d) both; }
+  .chart label { font-size: 11px; margin-top: 6px; opacity: .8; }
+  .chart.hours { gap: 2px; } .chart.hours .col { max-width: 26px; }
+  @keyframes growY { to { transform: scaleY(1); } }
+
+  /* summary */
+  .summary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 22px; text-align: left; }
+  .stat { padding: 14px 16px; border-radius: 16px; background: rgba(0,0,0,.25); }
+  .stat span { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+  .stat b { display: block; font-size: clamp(20px, 3.4vw, 30px); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button.replay { margin-top: 26px; font: inherit; font-weight: 700; padding: 12px 26px; border-radius: 999px; border: 0; background: #fff; color: #111; cursor: pointer; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="progress"></div>
+  <div id="sampleTag">Sample data</div>
+  <div id="slides"></div>
+  <div id="paused">Paused</div>
+</div>
+
+<script src="data.js"></script>
+<script>
+(() => {
+  const D = window.WRAPPED_DATA || {};
+  const SLIDE_MS = 6500;
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = n => Number(n || 0).toLocaleString();
+  const date = s => s ? new Date(s + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '';
+  const d = s => `style="--d:${s}s"`;
+  const count = n => `<span data-count="${Number(n) || 0}">0</span>`;
+  const icon = (src, title, cls = '') => src
+    ? `<img class="icon ${cls}" src="${esc(src)}" alt="" onerror="this.outerHTML='<div class=&quot;icon ${cls} ph&quot;>${esc((title || '?')[0])}</div>'">`
+    : `<div class="icon ${cls} ph">${esc((title || '?')[0])}</div>`;
+
+  const SHAPES = [
+    '<svg viewBox="0 0 100 100"><polygon points="50,8 94,88 6,88"/></svg>',
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/></svg>',
+    '<svg viewBox="0 0 100 100"><path d="M12 12L88 88M88 12L12 88"/></svg>',
+    '<svg viewBox="0 0 100 100"><rect x="10" y="10" width="80" height="80"/></svg>'
+  ];
+  const shapes = () => '<div class="shapes">' + Array.from({ length: 8 }, (_, i) =>
+    `<div class="shape" style="--s:${30 + Math.random() * 70}px;--t:${5 + Math.random() * 6}s;top:${Math.random() * 90}%;left:${Math.random() * 92}%;animation-delay:-${Math.random() * 6}s">${SHAPES[i % 4]}</div>`
+  ).join('') + '</div>';
+
+  const T = D.totals || {};
+  const slides = [];
+  const add = (colors, html, opts = {}) => slides.push({ colors, html, ...opts });
+
+  // 1. Intro
+  add(['#0a0f3c', '#2f3cff', '#7b2ff7', '#00c2ff'], `
+    <div class="kicker a" ${d(.2)}>Your year in games</div>
+    <div class="mega a zoom" ${d(.5)}>${esc(D.year || new Date().getFullYear())}</div>
+    <div class="big a" ${d(1.2)}>Wrapped</div>
+    <p class="sub a" ${d(1.8)}>${D.username ? esc(D.username) + ', let’s' : 'Let’s'} look back.</p>`);
+
+  // 2. Trophy total
+  if (T.trophies != null) add(['#1a0533', '#b5179e', '#7209b7', '#f72585'], `
+    <div class="kicker a" ${d(.2)}>This year you unlocked</div>
+    <div class="mega hl a pop" ${d(.6)}>${count(T.trophies)}</div>
+    <div class="big a" ${d(1.4)}>trophies</div>
+    <div class="tiers">
+      ${[['platinum', '#d9e6ff'], ['gold', '#ffd25e'], ['silver', '#d4d4d4'], ['bronze', '#d9925b']]
+        .filter(([k]) => T[k] != null)
+        .map(([k, c], i) => `<div class="tier a pop" ${d(2 + i * .2)}><b>${count(T[k])}</b><span><i class="dot" style="background:${c}"></i>${k}</span></div>`).join('')}
+    </div>`);
+
+  // 3. Games + days
+  if (T.games_played != null) add(['#03201a', '#06d6a0', '#118ab2', '#073b4c'], `
+    <div class="kicker a" ${d(.2)}>You played</div>
+    <div class="mega a pop" ${d(.5)}>${count(T.games_played)}</div>
+    <div class="big a" ${d(1.1)}>different games</div>
+    ${T.days_active != null ? `<p class="sub a" ${d(2)}>and earned trophies on <b>${count(T.days_active)}</b> separate days</p>` : ''}`);
+
+  // 4. Top game
+  const top = (D.top_games || [])[0];
+  if (top) add(['#2b0a00', '#ff6b00', '#ff006e', '#ffbe0b'], `
+    <div class="kicker a" ${d(.2)}>Your #1 game</div>
+    <div class="a zoom" ${d(.6)}>${icon(top.icon, top.title, 'xl')}</div>
+    <div class="big a" ${d(1.6)}>${esc(top.title)}</div>
+    <p class="sub a" ${d(2.2)}>${count(top.trophies)} trophies${top.completion != null ? ` · ${top.completion}% complete` : ''}</p>`);
+
+  // 5. Top 5
+  const tops = (D.top_games || []).slice(0, 5);
+  if (tops.length > 1) {
+    const max = Math.max(...tops.map(g => g.trophies || 0)) || 1;
+    add(['#0d1b2a', '#3a86ff', '#8338ec', '#1b263b'], `
+      <div class="kicker a" ${d(.2)}>Your top games</div>
+      <div class="list">${tops.map((g, i) => `
+        <div class="row a left" ${d(.6 + i * .25)}>
+          <div class="rank">${i + 1}</div>${icon(g.icon, g.title, 'sm')}
+          <div class="meta"><div class="name">${esc(g.title)}</div>
+            <div class="track"><div class="bar-h" style="width:${(g.trophies || 0) / max * 100}%;--d:${1 + i * .25}s"></div></div></div>
+          <div class="num">${fmt(g.trophies)}</div>
+        </div>`).join('')}
+      </div>`);
+  }
+
+  // 6. Platinums
+  const plats = D.platinums || [];
+  if (plats.length) add(['#0b132b', '#5bc0eb', '#c0d6ff', '#3a506b'], `
+    <div class="kicker a" ${d(.2)}>Platinum club</div>
+    <div class="mega a pop" ${d(.5)}>${count(plats.length)}</div>
+    <div class="big a" ${d(1)}>platinum${plats.length === 1 ? '' : 's'}</div>
+    <div class="grid">${plats.slice(0, 12).map((p, i) => `
+      <div class="card a pop" ${d(1.6 + i * .15)}>${icon(p.icon, p.title)}<small>${esc(p.title)}</small><small style="opacity:.6">${date(p.date)}</small></div>`).join('')}
+    </div>`);
+
+  // 7. Rarest trophy
+  const r = D.rarest;
+  if (r) add(['#1f0f00', '#ffd60a', '#ff9500', '#6a040f'], `
+    <div class="kicker a" ${d(.2)}>Your rarest trophy</div>
+    <p class="sub a" ${d(.7)}>Only</p>
+    <div class="mega hl a pop" ${d(1)}>${esc(r.rarity_pct)}%</div>
+    <p class="sub a" ${d(1.6)}>of players have this one</p>
+    <div class="big a" ${d(2.3)}>“${esc(r.name)}”</div>
+    <p class="sub a" ${d(2.8)}>${esc(r.game)}${r.date ? ' · ' + date(r.date) : ''}</p>
+    ${r.description ? `<p class="sub a" style="--d:3.2s;opacity:.7;font-size:16px">${esc(r.description)}</p>` : ''}`);
+
+  // 8. Monthly chart
+  const m = D.monthly || [];
+  if (m.length === 12) {
+    const max = Math.max(...m) || 1, peak = m.indexOf(Math.max(...m));
+    add(['#10002b', '#e0aaff', '#7b2cbf', '#240046'], `
+      <div class="kicker a" ${d(.2)}>Month by month</div>
+      <div class="big a" ${d(.5)}>You peaked in <span class="hl">${new Date(2000, peak, 1).toLocaleString(undefined, { month: 'long' })}</span></div>
+      <p class="sub a" ${d(.9)}>${fmt(m[peak])} trophies that month</p>
+      <div class="chart">${m.map((v, i) => `
+        <div class="col"><div class="bar ${i === peak ? 'peak' : ''}" style="height:${Math.max(2, v / max * 100)}%;--d:${1.2 + i * .08}s"></div><label>${MONTHS[i][0]}</label></div>`).join('')}
+      </div>`);
+  }
+
+  // 9. Hour of day / persona
+  const h = D.hourly || [];
+  if (h.length === 24) {
+    const max = Math.max(...h) || 1, peak = h.indexOf(Math.max(...h));
+    const sum = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0);
+    const buckets = [['Night Owl', sum(22, 24) + sum(0, 5), 'Most of your trophies dropped after dark.'],
+                     ['Early Bird', sum(5, 11), 'You liked to get your gaming in early.'],
+                     ['Lunch Break Legend', sum(11, 17), 'Afternoons were your prime time.'],
+                     ['Prime Time Player', sum(17, 22), 'Evenings belonged to you.']];
+    const [persona, , blurb] = buckets.sort((a, b) => b[1] - a[1])[0];
+    const hr = n => new Date(2000, 0, 1, n).toLocaleTimeString(undefined, { hour: 'numeric' });
+    add(['#000814', '#003566', '#4361ee', '#ffc300'], `
+      <div class="kicker a" ${d(.2)}>Your gamer type</div>
+      <div class="big hl a zoom" ${d(.6)}>${persona}</div>
+      <p class="sub a" ${d(1.4)}>${blurb} Peak hour: <b>${hr(peak)}</b>.</p>
+      <div class="chart hours">${h.map((v, i) => `
+        <div class="col"><div class="bar ${i === peak ? 'peak' : ''}" style="height:${Math.max(2, v / max * 100)}%;--d:${1.8 + i * .04}s"></div><label>${i % 6 === 0 ? hr(i) : ''}</label></div>`).join('')}
+      </div>`);
+  }
+
+  // 10. Streak
+  if (D.streak && D.streak.days) add(['#2d0000', '#ef233c', '#ff7b00', '#8d0801'], `
+    <div class="kicker a" ${d(.2)}>Longest streak</div>
+    <div class="mega a pop" ${d(.6)}>${count(D.streak.days)}</div>
+    <div class="big a" ${d(1.2)}>days in a row</div>
+    <p class="sub a" ${d(1.9)}>${date(D.streak.start)} – ${date(D.streak.end)}</p>`);
+
+  // 11. Playtime (only if data exists)
+  if (D.playtime_hours) add(['#001219', '#0a9396', '#94d2bd', '#005f73'], `
+    <div class="kicker a" ${d(.2)}>Time played</div>
+    <div class="mega a pop" ${d(.6)}>${count(D.playtime_hours)}</div>
+    <div class="big a" ${d(1.2)}>hours</div>
+    <p class="sub a" ${d(1.8)}>That’s about ${fmt(Math.round(D.playtime_hours / 24))} full days.</p>`);
+
+  // 12. Summary
+  const stats = [['Trophies', T.trophies != null && fmt(T.trophies)], ['Platinums', plats.length && fmt(plats.length)],
+                 ['Top game', top && esc(top.title)], ['Games', T.games_played != null && fmt(T.games_played)],
+                 ['Rarest', r && esc(r.rarity_pct) + '%'], ['Best streak', D.streak && D.streak.days && D.streak.days + ' days']].filter(s => s[1]);
+  add(['#05060f', '#7b2ff7', '#f72585', '#00c2ff'], `
+    <div class="kicker a" ${d(.2)}>That’s a wrap</div>
+    <div class="big a" ${d(.5)}>${esc(D.year || '')} in games</div>
+    <div class="summary">${stats.map(([k, v], i) => `<div class="stat a pop" ${d(1 + i * .15)}><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    <button class="replay a" ${d(2.2)}>Replay</button>`, { final: true });
+
+  // ---- build DOM ----
+  const host = document.getElementById('slides'), bars = document.getElementById('progress'), stage = document.getElementById('stage');
+  if (D.sample) document.getElementById('sampleTag').style.display = 'block';
+  const els = slides.map(s => {
+    const el = document.createElement('section');
+    el.className = 'slide';
+    el.style.cssText = s.colors.map((c, i) => `--c${i}:${c}`).join(';');
+    el.innerHTML = `<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>${shapes()}<div class="content">${s.html}</div>`;
+    host.appendChild(el);
+    const seg = document.createElement('div');
+    seg.className = 'seg'; seg.innerHTML = '<div class="fill"></div>';
+    bars.appendChild(seg);
+    return el;
+  });
+  const fills = [...bars.querySelectorAll('.fill')];
+
+  // ---- count-up numbers ----
+  function runCounts(el) {
+    el.querySelectorAll('[data-count]').forEach(n => {
+      const target = +n.dataset.count;
+      const host = n.closest('[style*="--d"]');
+      const delay = host ? parseFloat(getComputedStyle(host).getPropertyValue('--d')) * 1000 || 0 : 0;
+      const start = performance.now() + delay, dur = 1600;
+      n.textContent = '0';
+      const tick = t => {
+        if (!el.classList.contains('active')) return;
+        const p = Math.min(1, Math.max(0, (t - start) / dur));
+        n.textContent = fmt(Math.round(target * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  // ---- playback ----
+  let cur = -1, elapsed = 0, last = performance.now(), paused = false;
+  function go(i) {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    if (cur >= 0 && cur !== i) {
+      const old = els[cur];
+      old.classList.remove('active'); old.classList.add('leaving');
+      setTimeout(() => old.classList.remove('leaving'), 700);
+    }
+    const el = els[i];
+    el.classList.remove('active'); void el.offsetWidth; // restart CSS animations
+    el.classList.add('active');
+    cur = i; elapsed = 0;
+    fills.forEach((f, k) => f.style.width = k < i ? '100%' : '0%');
+    runCounts(el);
+  }
+  function loop(t) {
+    const dt = t - last; last = t;
+    if (!paused && !slides[cur].final) {
+      elapsed += dt;
+      fills[cur].style.width = Math.min(100, elapsed / SLIDE_MS * 100) + '%';
+      if (elapsed >= SLIDE_MS) go(cur + 1);
+    } else if (slides[cur].final) fills[cur].style.width = '100%';
+    requestAnimationFrame(loop);
+  }
+  const setPaused = p => { paused = p; stage.classList.toggle('is-paused', p); };
+
+  // tap left third = back, elsewhere = forward; press-and-hold = pause
+  let downAt = 0;
+  stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; downAt = performance.now(); setPaused(true); });
+  stage.addEventListener('pointerup', e => {
+    if (e.target.closest('button')) return;
+    setPaused(false);
+    if (performance.now() - downAt < 250) go(e.clientX < innerWidth / 3 ? cur - 1 : cur + 1);
+  });
+  stage.addEventListener('click', e => { if (e.target.closest('.replay')) go(0); });
+  addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(cur + 1); }
+    else if (e.key === 'ArrowLeft') go(cur - 1);
+    else if (e.key === 'p' || e.key === 'P') setPaused(!paused);
+    else if (e.key === 'Home') go(0);
+  });
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+  go(0);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
