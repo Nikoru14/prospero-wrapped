@@ -1,0 +1,91 @@
+name: Build and release
+
+# Every push and pull request builds the payload and runs the host smoke test.
+# Pushing a tag like v1.2.0 also publishes a GitHub release with the ELF attached.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PS5_SDK_VERSION: v0.50
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18
+
+      - name: Install PS5 payload SDK ${{ env.PS5_SDK_VERSION }}
+        run: |
+          curl -sSfL -o /tmp/sdk.zip \
+            "https://github.com/ps5-payload-dev/sdk/releases/download/${PS5_SDK_VERSION}/ps5-payload-sdk.zip"
+          unzip -q /tmp/sdk.zip -d "$RUNNER_TEMP"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-payload-sdk" >> "$GITHUB_ENV"
+
+      - name: Fetch SQLite
+        run: payload/fetch-sqlite.sh
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME}"; else v="dev-${GITHUB_SHA::7}"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build payload
+        run: make -C payload VERSION="$VERSION"
+
+      - name: Smoke test (host build)
+        run: |
+          make -C payload host VERSION="$VERSION"
+          mkdir -p /tmp/console/user/home/1a2b3c4d /tmp/console/system_data/priv/mms
+          python3 -c "import sqlite3; c=sqlite3.connect('/tmp/console/system_data/priv/mms/app.db'); c.execute('CREATE TABLE t (titleId TEXT, playedTimeOnConsole INT)'); c.commit()"
+          WRAPPED_ROOT=/tmp/console payload/prospero-wrapped-host & pid=$!
+          sleep 1
+          curl -sf http://127.0.0.1:8686/ | grep -q '<title>Prospero Wrapped</title>'
+          curl -sf http://127.0.0.1:8686/api/users | grep -q '"id":"1a2b3c4d"'
+          curl -sf -X POST --data 'SELECT name FROM sqlite_master' 'http://127.0.0.1:8686/api/sql?db=app' | grep -q '"t"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data 'DROP TABLE t' 'http://127.0.0.1:8686/api/sql?db=app')" = 400
+          kill $pid
+
+      - name: Package
+        run: |
+          mkdir dist
+          cp payload/prospero-wrapped.elf dist/
+          cp web/index.html dist/prospero-wrapped-web.html
+          (cd dist && sha256sum * > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prospero-wrapped-${{ env.VERSION }}
+          path: dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: prospero-wrapped-${{ github.ref_name }}
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Prospero Wrapped $GITHUB_REF_NAME" \
+            --generate-notes \
+            $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
