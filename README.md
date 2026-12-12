@@ -21,6 +21,7 @@ PS5 ── prospero-wrapped.elf (payload, port 8686) ── read-only API ──
 | Hours per game | `app.db` per-user table with `playedTimeOnConsole` | **lifetime** total; filtered to games last played in the chosen year when the table has a last-played column |
 | Sessions, months, hour of day, streak, longest session | `sl2_log.db` `tbl_log`, event `ApplicationSessionEndBi` | the console keeps only **weeks** of sessions |
 | Icons | `/user/appmeta/<TITLE_ID>/icon0.png` | |
+| Names of uninstalled games | `param.json` in `/user/appmeta/<ID>/` or `/system_data/priv/appmeta/<ID>/`, else asked once and kept in the browser | |
 | Trophies | not yet | PS5 trophy progress is in binary `trophy2/.../TRPTITLE.DAT` files, not SQLite |
 
 Paths and schema notes come from [phantomptr/ps5upload](https://github.com/phantomptr/ps5upload) (GPLv3), which reads these on 13.60 consoles. Table and column names are found by shape at runtime, not hard-coded.

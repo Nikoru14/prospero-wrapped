@@ -8,7 +8,8 @@
  *   POST /api/sql?db=X     run ONE read-only SQL statement on app.db (X=app) or the system logger's
  *                          session log (X=sl2); body = the SQL. Answers {columns, rows}.
  *   GET  /api/ls?path=P    list a folder under an allowed root
- *   GET  /api/file?path=P  a file under /user/appmeta/ (game icons)
+ *   GET  /api/file?path=P  a file under /user/appmeta/ (icons, param.json), or a param.json under
+ *                          /system_data/priv/appmeta/ (names of games no longer installed)
  *   GET  /api/avatar?id=H  a user's profile picture from the system's profile cache
  *   GET  /api/quit         stop the payload
  *
@@ -231,6 +232,13 @@ static int path_ok(const char *p, const char *const *roots) {
 static const char *const LS_ROOTS[] = {"/user/home", "/user/appmeta", "/user/trophy2", "/user/trophy",
                                        "/system_data/priv/mms", NULL};
 static const char *const FILE_ROOTS[] = {"/user/appmeta", NULL};
+/* The system's own copy of each game's metadata; only its param.json files are served. */
+static const char *const META_ROOTS[] = {"/system_data/priv/appmeta", NULL};
+
+static int ends_with(const char *s, const char *tail) {
+    size_t n = strlen(s), t = strlen(tail);
+    return n >= t && !strcmp(s + n - t, tail);
+}
 
 /* ── /api/users and profiles ─────────────────────────────────────────── */
 
@@ -536,7 +544,8 @@ static void api_ls(int fd, const char *query) {
 
 static void api_file(int fd, const char *query) {
     char p[512], full[1100];
-    if (qparam(query, "path", p, sizeof p) != 0 || !path_ok(p, FILE_ROOTS)) {
+    if (qparam(query, "path", p, sizeof p) != 0 ||
+        !(path_ok(p, FILE_ROOTS) || (path_ok(p, META_ROOTS) && ends_with(p, "/param.json")))) {
         respond_err(fd, 403, "path not allowed");
         return;
     }

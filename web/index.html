@@ -130,6 +130,12 @@
   .pfp { width: clamp(84px, 14vw, 120px); height: clamp(84px, 14vw, 120px); border-radius: 50%; overflow: hidden; margin: 0 auto 16px;
     box-shadow: 0 0 0 4px rgba(255,255,255,.85), 0 20px 60px rgba(0,0,0,.45); }
   #picker select, #picker .ghost { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  #picker .names { display: grid; gap: 10px; margin: 24px auto; max-width: 460px; text-align: left; }
+  #picker .names label { display: flex; align-items: center; gap: 10px; }
+  #picker .names span { font-family: ui-monospace, monospace; font-size: 13px; opacity: .8; width: 92px; flex: none; }
+  #picker .names input { flex: 1; font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 2px solid transparent; border-radius: 10px; padding: 8px 12px; }
+  #picker .names input:focus { outline: none; border-color: #fff; }
+  #picker .names div { text-align: center; margin-top: 8px; }
   #picker .msg { margin-top: 16px; opacity: .85; min-height: 1.4em; }
   #picker .err { color: #ffb3c1; white-space: pre-wrap; text-align: left; font-size: 14px; }
   .spinner { width: 46px; height: 46px; border-radius: 50%; border: 4px solid rgba(255,255,255,.2); border-top-color: #fff; margin: 26px auto; animation: spin 1s linear infinite; }
@@ -454,7 +460,49 @@ const L = {
   },
   day: d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
   validTid: t => /^[A-Z]{4}\d{5}$/.test(t || '') && !/^NPXS/.test(t),
+  // Names you typed in, kept in this browser
+  savedNames() { try { return JSON.parse(localStorage.getItem('prosperoNames') || '{}'); } catch { return {}; } },
+  saveNames(m) { try { localStorage.setItem('prosperoNames', JSON.stringify(m)); } catch {} },
+  // A game's title from its param.json: the per-game metadata, then the system's copy
+  async paramName(tid) {
+    for (const path of [`/user/appmeta/${tid}/param.json`, `/system_data/priv/appmeta/${tid}/param.json`]) {
+      try {
+        const r = await fetch('/api/file?path=' + encodeURIComponent(path));
+        if (!r.ok) continue;
+        const j = await r.json(), lp = j.localizedParameters || {};
+        const pick = lp[lp.defaultLanguage] || lp['en-US'] || Object.values(lp).find(v => v && typeof v === 'object' && v.titleName);
+        const n = (pick && pick.titleName) || j.titleName;
+        if (n) return String(n);
+      } catch {}
+    }
+    return '';
+  },
 };
+
+// Ask once for names the console does not have; answers are remembered in this browser.
+function askNames(tids) {
+  const box = document.querySelector('#picker .box');
+  return new Promise(resolve => {
+    box.innerHTML = `
+      <h1>Prospero Wrapped</h1>
+      <p class="sub">Your PS5 no longer has the names of these games, probably because they were uninstalled. What are they called?</p>
+      <form class="names">${tids.map(t => `
+        <label><span>${L.esc(t)}</span><input name="${L.esc(t)}" placeholder="Game name" autocomplete="off"></label>`).join('')}
+        <div><button class="ghost" type="submit">Continue</button> <button class="ghost" type="button" id="skip">Skip</button></div>
+      </form>`;
+    const form = box.querySelector('form');
+    const done = save => {
+      const m = {};
+      if (save) for (const t of tids) { const v = form.elements[t].value.trim(); if (v) m[t] = v; }
+      L.saveNames(Object.assign(L.savedNames(), m));
+      box.innerHTML = '<h1>Prospero Wrapped</h1><div class="spinner"></div><p class="msg" id="st">Building your slides…</p>';
+      resolve(m);
+    };
+    form.onsubmit = e => { e.preventDefault(); done(true); };
+    box.querySelector('#skip').onclick = () => done(false);
+    form.querySelector('input').focus();
+  });
+}
 
 async function analyze(user, year, log) {
   const D = { live: true, year, username: user.name || '', online_id: user.onlineId || '', unit: 'hours', totals: {},
@@ -520,12 +568,23 @@ async function analyze(user, year, log) {
   } catch (e) { console.warn('session log', e); }
 
   // ---- stats ----
-  const title = t => names[t] || t;
+  let saved = {};
+  const title = t => saved[t] || names[t] || t;
   const iconOf = t => `/api/file?path=/user/appmeta/${t}/icon0.png`;
   let list = Object.values(games).sort((a, b) => b.secs - a.secs);
   const thisYear = list.filter(g => g.last && g.last.getFullYear() === year);
   const yearKnown = list.some(g => g.last);
   if (yearKnown && thisYear.length) list = thisYear;
+
+  // ---- names for games app.db does not name (often uninstalled ones) ----
+  const want = new Set(list.slice(0, 5).map(g => g.tid));
+  const perYear = {};
+  for (const s of sessions) if (s.end && s.end.getFullYear() === year) perYear[s.tid] = (perYear[s.tid] || 0) + s.fg;
+  Object.entries(perYear).sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([t]) => want.add(t));
+  saved = L.savedNames();
+  for (const t of want) if (!names[t] && !saved[t]) { const n = await L.paramName(t); if (n) names[t] = n; }
+  const unknown = [...want].filter(t => !names[t] && !saved[t]);
+  if (unknown.length) Object.assign(saved, await askNames(unknown));
   const totalSecs = list.reduce((a, g) => a + g.secs, 0);
   if (totalSecs) {
     D.playtime_hours = Math.round(totalSecs / 3600);
