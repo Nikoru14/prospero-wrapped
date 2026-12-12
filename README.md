@@ -43,6 +43,15 @@ make host                                          # Linux build for testing
 WRAPPED_ROOT=/path/to/fake/console ./prospero-wrapped-host   # serves a fake console tree on :8686
 ```
 
+## Releases
+GitHub Actions (`.github/workflows/build.yml`) builds the payload with ps5-payload-sdk v0.50 on every push and pull request and runs a smoke test against the Linux build. The ELF, the standalone web page and `SHA256SUMS` are kept as a workflow artifact.
+
+To publish a release, push a version tag:
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+The release gets `prospero-wrapped.elf`, `prospero-wrapped-web.html` and `SHA256SUMS`, with notes generated from merged pull requests. A tag with a hyphen (`v1.1.0-beta1`) is published as a pre-release. The version shows in the console notification when the payload starts.
+
 ## API (payload)
 | | |
 |---|---|

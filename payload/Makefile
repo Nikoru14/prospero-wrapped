@@ -7,6 +7,8 @@ PS5_HOST ?= ps5
 PS5_PORT ?= 9021
 
 ELF  := prospero-wrapped.elf
+# Shown in the console notification; the release workflow sets it from the tag.
+VERSION ?= dev
 WEB  := ../web/index.html
 SQL  := third_party/sqlite3
 SQLITE_DEFS := -DSQLITE_OS_UNIX=1 -DSQLITE_THREADSAFE=0 -DSQLITE_TEMP_STORE=2 \
@@ -25,7 +27,7 @@ sqlite3.o: $(SQL)/sqlite3.c
 	$(CC) -Os -g0 $(SQLITE_DEFS) -c -o $@ $<
 
 $(ELF): main.c assets.h sqlite3.o Makefile
-	$(CC) -Wall -Werror -O2 -I$(SQL) -o $@ main.c sqlite3.o -lSceUserService
+	$(CC) -Wall -Werror -O2 -DWRAPPED_VERSION='"$(VERSION)"' -I$(SQL) -o $@ main.c sqlite3.o -lSceUserService
 
 send: $(ELF)
 	$(PS5_DEPLOY) -h $(PS5_HOST) -p $(PS5_PORT) $(ELF)
@@ -38,7 +40,7 @@ host-sqlite3.o: $(SQL)/sqlite3.c
 	cc -O1 -g0 $(SQLITE_DEFS) -c -o $@ $<
 
 host: main.c assets.h host-sqlite3.o
-	cc -Wall -Werror -O1 -DHOST_BUILD -I$(SQL) -o prospero-wrapped-host main.c host-sqlite3.o -lm
+	cc -Wall -Werror -O1 -DWRAPPED_VERSION='"$(VERSION)"' -DHOST_BUILD -I$(SQL) -o prospero-wrapped-host main.c host-sqlite3.o -lm
 
 clean:
 	rm -f $(ELF) prospero-wrapped-host assets.h *.o

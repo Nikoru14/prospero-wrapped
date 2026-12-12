@@ -43,6 +43,9 @@
 #include "assets.h"
 
 #define PORT 8686
+#ifndef WRAPPED_VERSION
+#define WRAPPED_VERSION "dev"
+#endif
 #define APP_DB "/system_data/priv/mms/app.db"
 #define SL2_DB "/system_data/priv/system_logger2/nobackup/database/sl2_log.db"
 #define USER_HOME "/user/home"
@@ -663,7 +666,7 @@ int main(void) {
         return 1;
     }
     char msg[128];
-    snprintf(msg, sizeof msg, "Prospero Wrapped is running\nOpen http://<PS5 IP>:%d on your phone or PC", port);
+    snprintf(msg, sizeof msg, "Prospero Wrapped %s is running\nOpen http://<PS5 IP>:%d on your phone or PC", WRAPPED_VERSION, port);
     notify(msg);
 
     for (;;) {
