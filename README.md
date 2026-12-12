@@ -2,6 +2,11 @@
 
 A "year in review" slideshow for jailbroken PS5 consoles, built from data stored on the console, for every user on it. No PSN account or Sony servers needed.
 
+<p align="center">
+  <a href="docs/demo.mp4"><img src="docs/demo.webp" alt="Prospero Wrapped demo: user picker and animated slides" width="720"></a>
+  <br><sub>Demo with made-up users and games. <a href="docs/demo.mp4">Watch the full 51-second video</a>.</sub>
+</p>
+
 ## How it works
 ```
 PS5 ── prospero-wrapped.elf (payload, port 8686) ── read-only API ──► your phone/PC browser
