@@ -111,6 +111,26 @@
   .stat b { display: block; font-size: clamp(20px, 3.4vw, 30px); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button.replay { margin-top: 26px; font: inherit; font-weight: 700; padding: 12px 26px; border-radius: 999px; border: 0; background: #fff; color: #111; cursor: pointer; }
 
+  .foot { position: fixed; left: 0; right: 0; bottom: 22px; font-size: 12px; opacity: .65 !important; padding: 0 20px; }
+  .active .foot.a { animation-name: fadeIn; } @keyframes fadeIn { from { opacity: 0; } to { opacity: .65; } }
+
+  /* live mode: user picker */
+  #picker { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; overflow: auto;
+    background: radial-gradient(circle at 20% 10%, #3a0ca3 0, transparent 50%), radial-gradient(circle at 80% 90%, #f72585 0, transparent 45%), #05060f; }
+  #picker .box { width: min(640px, 92vw); text-align: center; padding: 40px 0; }
+  #picker h1 { font-size: clamp(44px, 9vw, 84px); font-weight: 900; letter-spacing: -.03em; }
+  #picker .users { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 28px 0; }
+  #picker .user { padding: 22px 12px; border-radius: 18px; background: rgba(255,255,255,.1); cursor: pointer; border: 2px solid transparent;
+    transition: transform .2s, border-color .2s; color: #fff; font: inherit; animation: rise .6s var(--ease) both; }
+  #picker .user:hover, #picker .user:focus { transform: translateY(-4px); border-color: #fff; outline: none; }
+  #picker .avatar { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 900; background: linear-gradient(135deg, #7b2ff7, #f72585); }
+  #picker select, #picker .ghost { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  #picker .msg { margin-top: 16px; opacity: .85; min-height: 1.4em; }
+  #picker .err { color: #ffb3c1; white-space: pre-wrap; text-align: left; font-size: 14px; }
+  .spinner { width: 46px; height: 46px; border-radius: 50%; border: 4px solid rgba(255,255,255,.2); border-top-color: #fff; margin: 26px auto; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
   }
@@ -123,11 +143,13 @@
   <div id="slides"></div>
   <div id="paused">Paused</div>
 </div>
+<div id="picker"><div class="box"></div></div>
 
 <script src="data.js"></script>
 <script>
-(() => {
-  const D = window.WRAPPED_DATA || {};
+function present(D) {
+  document.getElementById('picker').style.display = 'none';
+  const UNIT = D.unit || 'trophies';
   const SLIDE_MS = 6500;
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -135,6 +157,7 @@
   const date = s => s ? new Date(s + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '';
   const d = s => `style="--d:${s}s"`;
   const count = n => `<span data-count="${Number(n) || 0}">0</span>`;
+  const foot = (t, s = 2.6) => t ? `<p class="foot a" ${d(s)}>${esc(t)}</p>` : '';
   const icon = (src, title, cls = '') => src
     ? `<img class="icon ${cls}" src="${esc(src)}" alt="" onerror="this.outerHTML='<div class=&quot;icon ${cls} ph&quot;>${esc((title || '?')[0])}</div>'">`
     : `<div class="icon ${cls} ph">${esc((title || '?')[0])}</div>`;
@@ -160,6 +183,23 @@
     <div class="big a" ${d(1.2)}>Wrapped</div>
     <p class="sub a" ${d(1.8)}>${D.username ? esc(D.username) + ', let’s' : 'Let’s'} look back.</p>`);
 
+  // Playtime (only if data exists)
+  if (D.playtime_hours) add(['#001219', '#0a9396', '#94d2bd', '#005f73'], `
+    <div class="kicker a" ${d(.2)}>Time played</div>
+    <div class="mega a pop" ${d(.6)}>${count(D.playtime_hours)}</div>
+    <div class="big a" ${d(1.2)}>hours</div>
+    <p class="sub a" ${d(1.8)}>That’s about ${fmt(Math.round(D.playtime_hours / 24))} full days of gaming.</p>
+    ${foot(D.playtime_note)}`);
+
+  // Sessions
+  const SS = D.sessions;
+  if (SS && SS.count) add(['#1b0036', '#ff4d6d', '#6a00f4', '#ff99ac'], `
+    <div class="kicker a" ${d(.2)}>You sat down to play</div>
+    <div class="mega a pop" ${d(.6)}>${count(SS.count)}</div>
+    <div class="big a" ${d(1.2)}>times</div>
+    ${SS.longest_minutes ? `<p class="sub a" ${d(2)}>Your longest session: <b>${fmt(Math.round(SS.longest_minutes))} minutes</b>${SS.longest_game ? ' of ' + esc(SS.longest_game) : ''}${SS.longest_date ? ' on ' + date(SS.longest_date) : ''}.</p>` : ''}
+    ${foot(D.sessions_note, 2.8)}`);
+
   // 2. Trophy total
   if (T.trophies != null) add(['#1a0533', '#b5179e', '#7209b7', '#f72585'], `
     <div class="kicker a" ${d(.2)}>This year you unlocked</div>
@@ -176,7 +216,7 @@
     <div class="kicker a" ${d(.2)}>You played</div>
     <div class="mega a pop" ${d(.5)}>${count(T.games_played)}</div>
     <div class="big a" ${d(1.1)}>different games</div>
-    ${T.days_active != null ? `<p class="sub a" ${d(2)}>and earned trophies on <b>${count(T.days_active)}</b> separate days</p>` : ''}`);
+    ${T.days_active != null ? `<p class="sub a" ${d(2)}>and ${UNIT === 'trophies' ? 'earned trophies' : 'played'} on <b>${count(T.days_active)}</b> separate days</p>` : ''}`);
 
   // 4. Top game
   const top = (D.top_games || [])[0];
@@ -184,20 +224,22 @@
     <div class="kicker a" ${d(.2)}>Your #1 game</div>
     <div class="a zoom" ${d(.6)}>${icon(top.icon, top.title, 'xl')}</div>
     <div class="big a" ${d(1.6)}>${esc(top.title)}</div>
-    <p class="sub a" ${d(2.2)}>${count(top.trophies)} trophies${top.completion != null ? ` · ${top.completion}% complete` : ''}</p>`);
+    <p class="sub a" ${d(2.2)}>${top.hours != null ? `${count(top.hours)} hours played` : `${count(top.trophies)} trophies`}${top.completion != null ? ` · ${top.completion}% complete` : ''}</p>
+    ${foot(D.playtime_note)}`);
 
   // 5. Top 5
   const tops = (D.top_games || []).slice(0, 5);
   if (tops.length > 1) {
-    const max = Math.max(...tops.map(g => g.trophies || 0)) || 1;
+    const val = g => g.hours ?? g.trophies ?? 0;
+    const max = Math.max(...tops.map(val)) || 1;
     add(['#0d1b2a', '#3a86ff', '#8338ec', '#1b263b'], `
       <div class="kicker a" ${d(.2)}>Your top games</div>
       <div class="list">${tops.map((g, i) => `
         <div class="row a left" ${d(.6 + i * .25)}>
           <div class="rank">${i + 1}</div>${icon(g.icon, g.title, 'sm')}
           <div class="meta"><div class="name">${esc(g.title)}</div>
-            <div class="track"><div class="bar-h" style="width:${(g.trophies || 0) / max * 100}%;--d:${1 + i * .25}s"></div></div></div>
-          <div class="num">${fmt(g.trophies)}</div>
+            <div class="track"><div class="bar-h" style="width:${val(g) / max * 100}%;--d:${1 + i * .25}s"></div></div></div>
+          <div class="num">${fmt(val(g))}${g.hours != null ? '<small style="opacity:.7"> h</small>' : ''}</div>
         </div>`).join('')}
       </div>`);
   }
@@ -230,10 +272,10 @@
     add(['#10002b', '#e0aaff', '#7b2cbf', '#240046'], `
       <div class="kicker a" ${d(.2)}>Month by month</div>
       <div class="big a" ${d(.5)}>You peaked in <span class="hl">${new Date(2000, peak, 1).toLocaleString(undefined, { month: 'long' })}</span></div>
-      <p class="sub a" ${d(.9)}>${fmt(m[peak])} trophies that month</p>
+      <p class="sub a" ${d(.9)}>${fmt(m[peak])} ${UNIT} that month</p>
       <div class="chart">${m.map((v, i) => `
         <div class="col"><div class="bar ${i === peak ? 'peak' : ''}" style="height:${Math.max(2, v / max * 100)}%;--d:${1.2 + i * .08}s"></div><label>${MONTHS[i][0]}</label></div>`).join('')}
-      </div>`);
+      </div>${foot(D.sessions_note, 2.4)}`);
   }
 
   // 9. Hour of day / persona
@@ -241,7 +283,7 @@
   if (h.length === 24) {
     const max = Math.max(...h) || 1, peak = h.indexOf(Math.max(...h));
     const sum = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0);
-    const buckets = [['Night Owl', sum(22, 24) + sum(0, 5), 'Most of your trophies dropped after dark.'],
+    const buckets = [['Night Owl', sum(22, 24) + sum(0, 5), 'You did most of your gaming after dark.'],
                      ['Early Bird', sum(5, 11), 'You liked to get your gaming in early.'],
                      ['Lunch Break Legend', sum(11, 17), 'Afternoons were your prime time.'],
                      ['Prime Time Player', sum(17, 22), 'Evenings belonged to you.']];
@@ -253,7 +295,7 @@
       <p class="sub a" ${d(1.4)}>${blurb} Peak hour: <b>${hr(peak)}</b>.</p>
       <div class="chart hours">${h.map((v, i) => `
         <div class="col"><div class="bar ${i === peak ? 'peak' : ''}" style="height:${Math.max(2, v / max * 100)}%;--d:${1.8 + i * .04}s"></div><label>${i % 6 === 0 ? hr(i) : ''}</label></div>`).join('')}
-      </div>`);
+      </div>${foot(D.sessions_note, 2.8)}`);
   }
 
   // 10. Streak
@@ -261,24 +303,18 @@
     <div class="kicker a" ${d(.2)}>Longest streak</div>
     <div class="mega a pop" ${d(.6)}>${count(D.streak.days)}</div>
     <div class="big a" ${d(1.2)}>days in a row</div>
-    <p class="sub a" ${d(1.9)}>${date(D.streak.start)} – ${date(D.streak.end)}</p>`);
-
-  // 11. Playtime (only if data exists)
-  if (D.playtime_hours) add(['#001219', '#0a9396', '#94d2bd', '#005f73'], `
-    <div class="kicker a" ${d(.2)}>Time played</div>
-    <div class="mega a pop" ${d(.6)}>${count(D.playtime_hours)}</div>
-    <div class="big a" ${d(1.2)}>hours</div>
-    <p class="sub a" ${d(1.8)}>That’s about ${fmt(Math.round(D.playtime_hours / 24))} full days.</p>`);
+    <p class="sub a" ${d(1.9)}>${date(D.streak.start)} – ${date(D.streak.end)}</p>
+    ${foot(D.sessions_note)}`);
 
   // 12. Summary
-  const stats = [['Trophies', T.trophies != null && fmt(T.trophies)], ['Platinums', plats.length && fmt(plats.length)],
+  const stats = [['Hours', D.playtime_hours && fmt(D.playtime_hours)], ['Sessions', SS && SS.count && fmt(SS.count)], ['Trophies', T.trophies != null && fmt(T.trophies)], ['Platinums', plats.length && fmt(plats.length)],
                  ['Top game', top && esc(top.title)], ['Games', T.games_played != null && fmt(T.games_played)],
-                 ['Rarest', r && esc(r.rarity_pct) + '%'], ['Best streak', D.streak && D.streak.days && D.streak.days + ' days']].filter(s => s[1]);
+                 ['Rarest', r && esc(r.rarity_pct) + '%'], ['Best streak', D.streak && D.streak.days && D.streak.days + ' days']].filter(s => s[1]).slice(0, 6);
   add(['#05060f', '#7b2ff7', '#f72585', '#00c2ff'], `
     <div class="kicker a" ${d(.2)}>That’s a wrap</div>
-    <div class="big a" ${d(.5)}>${esc(D.year || '')} in games</div>
+    <div class="big a" ${d(.5)}>${D.username ? esc(D.username) + '’s ' : ''}${esc(D.year || '')} in games</div>
     <div class="summary">${stats.map(([k, v], i) => `<div class="stat a pop" ${d(1 + i * .15)}><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-    <button class="replay a" ${d(2.2)}>Replay</button>`, { final: true });
+    <button class="replay a" ${d(2.2)}>Replay</button>${D.live ? ` <button class="replay switch a" ${d(2.4)}>Switch user</button>` : ''}`, { final: true });
 
   // ---- build DOM ----
   const host = document.getElementById('slides'), bars = document.getElementById('progress'), stage = document.getElementById('stage');
@@ -349,7 +385,10 @@
     setPaused(false);
     if (performance.now() - downAt < 250) go(e.clientX < innerWidth / 3 ? cur - 1 : cur + 1);
   });
-  stage.addEventListener('click', e => { if (e.target.closest('.replay')) go(0); });
+  stage.addEventListener('click', e => {
+    if (e.target.closest('.switch')) location.reload();
+    else if (e.target.closest('.replay')) go(0);
+  });
   addEventListener('keydown', e => {
     if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(cur + 1); }
     else if (e.key === 'ArrowLeft') go(cur - 1);
@@ -360,7 +399,246 @@
 
   go(0);
   requestAnimationFrame(loop);
-})();
+}
+/* ===== Live mode: running from the PS5 payload ======================================
+ * The payload answers read-only SQL on app.db and the session log; everything below works
+ * out each user's stats in the browser, finding tables and fields by their shape (names
+ * differ between firmwares), so it can be fixed without rebuilding the payload. */
+const L = {
+  esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+  async api(path, opts) {
+    const r = await fetch(path, opts);
+    let j; try { j = await r.json(); } catch { throw new Error(`${path}: HTTP ${r.status}`); }
+    if (!r.ok || j.error) throw new Error(`${path}: ${j.error || r.status}`);
+    return j;
+  },
+  async sql(db, q) {
+    const j = await L.api('/api/sql?db=' + db, { method: 'POST', body: q });
+    return j.rows.map(r => Object.fromEntries(j.columns.map((c, i) => [c, r[i]])));
+  },
+  str: s => "'" + String(s).replace(/'/g, "''") + "'",
+  qi: s => '"' + String(s).replace(/"/g, '""') + '"',
+  async schema(db) {
+    const out = {};
+    for (const { name } of await L.sql(db, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")) {
+      try { out[name] = (await L.sql(db, `SELECT name FROM pragma_table_info(${L.str(name)})`)).map(r => r.name); }
+      catch { out[name] = []; }
+    }
+    return out;
+  },
+  col: (cols, ...cands) => cands.map(c => cols.find(x => x.toLowerCase() === c.toLowerCase())).find(Boolean),
+  // Seconds, milliseconds, microseconds since 1970, or a date string -> Date (only 2010-2040 counts)
+  time(v) {
+    if (v == null || v === '') return null;
+    let d = null;
+    if (typeof v === 'number' || /^\d+(\.\d+)?$/.test(String(v))) {
+      let n = Number(v);
+      if (n > 1e15) n /= 1000; if (n > 1e12) n /= 1000; // us -> ms -> s
+      d = new Date(n * 1000);
+    } else d = new Date(String(v).replace(' ', 'T'));
+    return d && !isNaN(d) && d.getFullYear() >= 2010 && d.getFullYear() <= 2040 ? d : null;
+  },
+  flat(o, out = {}, pre = '') {
+    for (const [k, v] of Object.entries(o || {}))
+      if (v && typeof v === 'object' && !Array.isArray(v)) L.flat(v, out, pre + k + '.');
+      else out[pre + k] = v;
+    return out;
+  },
+  day: d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+  validTid: t => /^[A-Z]{4}\d{5}$/.test(t || '') && !/^NPXS/.test(t),
+};
+
+async function analyze(user, year, log) {
+  const D = { live: true, year, username: user.name || '', unit: 'hours', totals: {} };
+  const forms = [String(user.uid), user.id.toLowerCase(), user.id.toUpperCase(), user.uid.toString(16)];
+  const isMe = v => v != null && (forms.includes(String(v)) || forms.includes(String(v).toLowerCase()) || Number(v) === user.uid);
+
+  // ---- app.db: titles and lifetime play time ----
+  log('Reading the game library…');
+  const S = await L.schema('app');
+  const ptTables = Object.keys(S).filter(t => L.col(S[t], 'titleId') && L.col(S[t], 'playedTimeOnConsole'));
+  let mine = ptTables.filter(t => forms.some(f => t.endsWith('_' + f) || t.endsWith(f)));
+  if (!mine.length && ptTables.length === 1) mine = ptTables;
+
+  const names = {};
+  for (const t of Object.keys(S)) {
+    const tc = L.col(S[t], 'titleId'), nc = L.col(S[t], 'titleName', 'appName', 'name');
+    if (!tc || !nc) continue;
+    try {
+      for (const r of await L.sql('app', `SELECT ${L.qi(tc)} AS t, ${L.qi(nc)} AS n FROM ${L.qi(t)}`))
+        if (r.t && r.n && !names[r.t]) names[r.t] = String(r.n);
+    } catch {}
+  }
+
+  const games = {};
+  for (const t of mine) {
+    const cols = S[t], tc = L.col(cols, 'titleId'), pc = L.col(cols, 'playedTimeOnConsole');
+    const lc = cols.find(c => /last.*(play|launch|use|access)/i.test(c));
+    const rows = await L.sql('app', `SELECT ${L.qi(tc)} AS t, ${L.qi(pc)} AS s${lc ? `, ${L.qi(lc)} AS l` : ''} FROM ${L.qi(t)} WHERE ${L.qi(pc)} > 0`);
+    for (const r of rows) {
+      if (!L.validTid(r.t)) continue;
+      const g = games[r.t] ||= { tid: r.t, secs: 0, last: null };
+      g.secs += Number(r.s) || 0;
+      const l = L.time(r.l); if (l && (!g.last || l > g.last)) g.last = l;
+    }
+  }
+
+  // ---- system logger: individual sessions (kept for weeks, not years) ----
+  log('Reading play sessions…');
+  let sessions = [], consoleWide = false;
+  try {
+    const S2 = await L.schema('sl2');
+    if (S2.tbl_log) {
+      const logCol = L.col(S2.tbl_log, 'log') || 'log';
+      const rows = await L.sql('sl2', `SELECT * FROM tbl_log WHERE event_id = 'ApplicationSessionEndBi'`);
+      let anyUser = false;
+      for (const r of rows) {
+        let j; try { j = L.flat(JSON.parse(r[logCol])); } catch { continue; }
+        const key = re => Object.keys(j).find(k => re.test(k.split('.').pop()));
+        const tid = j[key(/^appTitleId$/i)];
+        const fg = Number(j[key(/^totalFgTime$/i)]) || 0;
+        const uk = key(/^user_?id$/i); if (uk) anyUser = true;
+        let when = null;
+        for (const [k, v] of [...Object.entries(r).filter(([k]) => k !== logCol), ...Object.entries(j)]) {
+          const last = k.split('.').pop();
+          if (/(time|date|ts|stamp)$/i.test(last) && !/fg|bg|total|duration|elapsed|length/i.test(last) && (when = L.time(v))) break;
+        }
+        if (!L.validTid(tid)) continue;
+        sessions.push({ tid, fg, user: uk ? j[uk] : null, end: when });
+      }
+      if (anyUser) sessions = sessions.filter(s => isMe(s.user)); else consoleWide = true;
+    }
+  } catch (e) { console.warn('session log', e); }
+
+  // ---- stats ----
+  const title = t => names[t] || t;
+  const iconOf = t => `/api/file?path=/user/appmeta/${t}/icon0.png`;
+  let list = Object.values(games).sort((a, b) => b.secs - a.secs);
+  const thisYear = list.filter(g => g.last && g.last.getFullYear() === year);
+  const yearKnown = list.some(g => g.last);
+  if (yearKnown && thisYear.length) list = thisYear;
+  const totalSecs = list.reduce((a, g) => a + g.secs, 0);
+  if (totalSecs) {
+    D.playtime_hours = Math.round(totalSecs / 3600);
+    D.playtime_note = yearKnown && thisYear.length
+      ? `All-time hours for the ${list.length} games you played in ${year}, as this console counts them.`
+      : 'All-time play time as this console counts it: the PS5 keeps a running total, not one per year.';
+    D.totals.games_played = list.length;
+    D.top_games = list.slice(0, 5).map(g => ({ title: title(g.tid), hours: Math.round(g.secs / 360) / 10, icon: iconOf(g.tid) }));
+  }
+
+  const ys = sessions.filter(s => s.end && s.end.getFullYear() === year);
+  if (ys.length) {
+    const monthly = Array(12).fill(0), hourly = Array(24).fill(0), days = new Set();
+    let longest = ys[0];
+    for (const s of ys) {
+      const start = new Date(s.end - s.fg * 1000);
+      monthly[s.end.getMonth()] += s.fg / 3600;
+      hourly[start.getHours()] += s.fg / 3600;
+      days.add(L.day(start));
+      if (s.fg > longest.fg) longest = s;
+    }
+    D.monthly = monthly.map(v => Math.round(v * 10) / 10);
+    D.hourly = hourly.map(v => Math.round(v * 10) / 10);
+    D.totals.days_active = days.size;
+    D.sessions = { count: ys.length, longest_minutes: longest.fg / 60, longest_game: title(longest.tid), longest_date: L.day(longest.end) };
+    const sorted = [...days].sort();
+    let best = { days: 0 }, run = 0, runStart = null, prev = null;
+    for (const dstr of sorted) {
+      const dt = new Date(dstr + 'T12:00:00');
+      run = prev && (dt - prev) / 864e5 < 1.5 ? run + 1 : 1;
+      if (run === 1) runStart = dstr;
+      if (run > best.days) best = { days: run, start: runStart, end: dstr };
+      prev = dt;
+    }
+    if (best.days > 1) D.streak = best;
+    const first = ys.reduce((a, s) => s.end < a ? s.end : a, ys[0].end);
+    D.sessions_note = `Session history starts ${first.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}: the PS5 only keeps recent sessions${consoleWide ? ', and they are not split by user' : ''}.`;
+    if (!D.top_games) { // no lifetime totals: fall back to session hours
+      const per = {};
+      for (const s of ys) per[s.tid] = (per[s.tid] || 0) + s.fg;
+      const top = Object.entries(per).sort((a, b) => b[1] - a[1]);
+      D.top_games = top.slice(0, 5).map(([t, v]) => ({ title: title(t), hours: Math.round(v / 360) / 10, icon: iconOf(t) }));
+      D.totals.games_played = top.length;
+      D.playtime_hours = Math.round(ys.reduce((a, s) => a + s.fg, 0) / 3600);
+      D.playtime_note = D.sessions_note;
+    }
+  }
+  D.debug = { playtimeTables: ptTables, matchedTables: mine, sessionsRead: sessions.length, sessionsThisYear: ys.length, consoleWide };
+  if (!D.top_games && !D.sessions) throw new Error('No play data found for this user.\n' + JSON.stringify(D.debug, null, 1));
+  return D;
+}
+
+async function diagnostics(users) {
+  // Table/column names, key names and value types only: no ids, names or values except timestamps.
+  const out = { generated: new Date().toISOString(), userAgent: navigator.userAgent, users: users.length, app: null, sl2: null, sessionShapes: [], folders: {} };
+  try { out.app = await L.schema('app'); } catch (e) { out.app = String(e); }
+  try {
+    out.sl2 = await L.schema('sl2');
+    const ev = await L.sql('sl2', "SELECT event_id, COUNT(*) AS n FROM tbl_log GROUP BY event_id ORDER BY n DESC LIMIT 60");
+    out.sl2_events = ev;
+    const rows = await L.sql('sl2', "SELECT * FROM tbl_log WHERE event_id = 'ApplicationSessionEndBi' ORDER BY rowid DESC LIMIT 3");
+    for (const r of rows) {
+      const shape = {};
+      for (const [k, v] of Object.entries(r)) {
+        if (k === 'log') { try { for (const [jk, jv] of Object.entries(L.flat(JSON.parse(v)))) shape['log.' + jk] = /time|date|ts$|stamp|TitleId/i.test(jk) ? jv : typeof jv; } catch { shape.log = 'not json'; } }
+        else shape[k] = /time|date|ts$|stamp/i.test(k) ? v : typeof v;
+      }
+      out.sessionShapes.push(shape);
+    }
+  } catch (e) { out.sl2 = String(e); }
+  const walk = async (path, depth) => {
+    try {
+      const { entries } = await L.api('/api/ls?path=' + encodeURIComponent(path));
+      const dirs = entries.filter(e => e.dir), files = entries.filter(e => !e.dir);
+      out.folders[path] = { dirs: dirs.length, files: files.slice(0, 40).map(f => `${f.name} (${f.size})`) };
+      if (depth > 0) for (const dd of dirs.slice(0, 6)) await walk(path + '/' + dd.name, depth - 1);
+    } catch (e) { out.folders[path] = String(e.message); }
+  };
+  if (users[0]) await walk('/user/home/' + users[0].id, 3);
+  await walk('/system_data/priv/mms', 0);
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'ps5-wrapped-diagnostics.json' });
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+async function liveBoot() {
+  const picker = document.getElementById('picker'), box = picker.querySelector('.box');
+  picker.style.display = 'flex';
+  const yearNow = new Date().getFullYear();
+  box.innerHTML = '<h1>Wrapped</h1><div class="spinner"></div><p class="msg">Asking your PS5 who plays here…</p>';
+  let users;
+  try { ({ users } = await L.api('/api/users')); }
+  catch (e) {
+    box.innerHTML = `<h1>Wrapped</h1><p class="msg err">Could not reach the PS5 Wrapped payload.\n${L.esc(e.message)}\n\nOpen this page from http://&lt;PS5 IP&gt;:8686 while the payload is running, or open it with a data.js file next to it.</p>`;
+    return;
+  }
+  const render = (msg = '') => {
+    box.innerHTML = `
+      <h1>Wrapped</h1>
+      <p class="sub">Who’s watching?</p>
+      <div class="users">${users.map((u, i) => `
+        <button class="user" data-i="${i}" style="animation-delay:${i * .08}s">
+          <div class="avatar">${L.esc((u.name || '?')[0].toUpperCase())}</div>
+          <b>${L.esc(u.name || 'User ' + u.id)}</b></button>`).join('') || '<p>No users found in /user/home.</p>'}
+      </div>
+      <label>Year <select id="yr">${[0, 1, 2].map(k => `<option>${yearNow - k}</option>`).join('')}</select></label>
+      <button class="ghost" id="diag">Download diagnostics</button>
+      <p class="msg">${msg}</p>`;
+    box.querySelectorAll('.user').forEach(b => b.onclick = () => run(users[+b.dataset.i], +box.querySelector('#yr').value));
+    box.querySelector('#diag').onclick = async () => { box.querySelector('.msg').textContent = 'Collecting…'; await diagnostics(users); box.querySelector('.msg').textContent = 'Saved ps5-wrapped-diagnostics.json'; };
+  };
+  const run = async (u, year) => {
+    box.innerHTML = `<h1>Wrapped</h1><div class="spinner"></div><p class="msg" id="st">Crunching ${L.esc(u.name || 'your')} numbers…</p>`;
+    try { present(await analyze(u, year, m => { const st = box.querySelector('#st'); if (st) st.textContent = m; })); }
+    catch (e) { render(`<span class="err">${L.esc(e.message)}</span>`); }
+  };
+  render();
+}
+
+if (window.WRAPPED_DATA) present(window.WRAPPED_DATA);
+else liveBoot();
+
 </script>
 </body>
 </html>

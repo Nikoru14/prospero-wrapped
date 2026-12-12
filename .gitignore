@@ -6,3 +6,10 @@ dumps/
 icons/
 data.local.js
 __pycache__/
+
+# build outputs
+payload/third_party/sqlite3/
+payload/assets.h
+payload/*.o
+payload/*.elf
+payload/ps5-wrapped-host
