@@ -1,4 +1,4 @@
-/* PS5 Wrapped payload.
+/* Prospero Wrapped payload.
  *
  * A small HTTP server that runs on a jailbroken PS5 (sent to an ELF loader). It serves the Wrapped
  * web app and a read-only API that the app uses to build each user's year in review:
@@ -447,7 +447,7 @@ static void handle(int fd) {
     else if (!strcmp(target, "/api/file")) api_file(fd, query);
     else if (!strcmp(target, "/api/quit")) {
         respond(fd, 200, "application/json", "{\"ok\":true}", 11);
-        notify("PS5 Wrapped stopped");
+        notify("Prospero Wrapped stopped");
         free(req);
         close(fd);
         exit(0);
@@ -477,11 +477,11 @@ int main(void) {
     addr.sin_port = htons((unsigned short)port);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (srv < 0 || bind(srv, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(srv, 32) != 0) {
-        notify("PS5 Wrapped: port 8686 is busy (already running?)");
+        notify("Prospero Wrapped: port 8686 is busy (already running?)");
         return 1;
     }
     char msg[128];
-    snprintf(msg, sizeof msg, "PS5 Wrapped is running\nOpen http://<PS5 IP>:%d on your phone or PC", port);
+    snprintf(msg, sizeof msg, "Prospero Wrapped is running\nOpen http://<PS5 IP>:%d on your phone or PC", port);
     notify(msg);
 
     for (;;) {

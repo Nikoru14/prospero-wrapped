@@ -1,12 +1,12 @@
-# PS5 Wrapped payload
-#   make            build ps5-wrapped.elf (needs PS5_PAYLOAD_SDK)
+# Prospero Wrapped payload
+#   make            build prospero-wrapped.elf (needs PS5_PAYLOAD_SDK)
 #   make host       build a Linux binary for testing against a fake console tree
 #   make send PS5_HOST=192.168.1.50   send the ELF to an ELF loader on port 9021
 
 PS5_HOST ?= ps5
 PS5_PORT ?= 9021
 
-ELF  := ps5-wrapped.elf
+ELF  := prospero-wrapped.elf
 WEB  := ../web/index.html
 SQL  := third_party/sqlite3
 SQLITE_DEFS := -DSQLITE_OS_UNIX=1 -DSQLITE_THREADSAFE=0 -DSQLITE_TEMP_STORE=2 \
@@ -38,9 +38,9 @@ host-sqlite3.o: $(SQL)/sqlite3.c
 	cc -O1 -g0 $(SQLITE_DEFS) -c -o $@ $<
 
 host: main.c assets.h host-sqlite3.o
-	cc -Wall -Werror -O1 -DHOST_BUILD -I$(SQL) -o ps5-wrapped-host main.c host-sqlite3.o -lm
+	cc -Wall -Werror -O1 -DHOST_BUILD -I$(SQL) -o prospero-wrapped-host main.c host-sqlite3.o -lm
 
 clean:
-	rm -f $(ELF) ps5-wrapped-host assets.h *.o
+	rm -f $(ELF) prospero-wrapped-host assets.h *.o
 
 .PHONY: all host send clean

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wrapped</title>
+<title>Prospero Wrapped</title>
 <style>
   :root { --ease: cubic-bezier(.2,.8,.2,1); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -598,7 +598,7 @@ async function diagnostics(users) {
   if (users[0]) await walk('/user/home/' + users[0].id, 3);
   await walk('/system_data/priv/mms', 0);
   const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'ps5-wrapped-diagnostics.json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'prospero-wrapped-diagnostics.json' });
   document.body.appendChild(a); a.click(); a.remove();
 }
 
@@ -606,16 +606,16 @@ async function liveBoot() {
   const picker = document.getElementById('picker'), box = picker.querySelector('.box');
   picker.style.display = 'flex';
   const yearNow = new Date().getFullYear();
-  box.innerHTML = '<h1>Wrapped</h1><div class="spinner"></div><p class="msg">Asking your PS5 who plays here…</p>';
+  box.innerHTML = '<h1>Prospero Wrapped</h1><div class="spinner"></div><p class="msg">Asking your PS5 who plays here…</p>';
   let users;
   try { ({ users } = await L.api('/api/users')); }
   catch (e) {
-    box.innerHTML = `<h1>Wrapped</h1><p class="msg err">Could not reach the PS5 Wrapped payload.\n${L.esc(e.message)}\n\nOpen this page from http://&lt;PS5 IP&gt;:8686 while the payload is running, or open it with a data.js file next to it.</p>`;
+    box.innerHTML = `<h1>Prospero Wrapped</h1><p class="msg err">Could not reach the Prospero Wrapped payload.\n${L.esc(e.message)}\n\nOpen this page from http://&lt;PS5 IP&gt;:8686 while the payload is running, or open it with a data.js file next to it.</p>`;
     return;
   }
   const render = (msg = '') => {
     box.innerHTML = `
-      <h1>Wrapped</h1>
+      <h1>Prospero Wrapped</h1>
       <p class="sub">Who’s watching?</p>
       <div class="users">${users.map((u, i) => `
         <button class="user" data-i="${i}" style="animation-delay:${i * .08}s">
@@ -626,10 +626,10 @@ async function liveBoot() {
       <button class="ghost" id="diag">Download diagnostics</button>
       <p class="msg">${msg}</p>`;
     box.querySelectorAll('.user').forEach(b => b.onclick = () => run(users[+b.dataset.i], +box.querySelector('#yr').value));
-    box.querySelector('#diag').onclick = async () => { box.querySelector('.msg').textContent = 'Collecting…'; await diagnostics(users); box.querySelector('.msg').textContent = 'Saved ps5-wrapped-diagnostics.json'; };
+    box.querySelector('#diag').onclick = async () => { box.querySelector('.msg').textContent = 'Collecting…'; await diagnostics(users); box.querySelector('.msg').textContent = 'Saved prospero-wrapped-diagnostics.json'; };
   };
   const run = async (u, year) => {
-    box.innerHTML = `<h1>Wrapped</h1><div class="spinner"></div><p class="msg" id="st">Crunching ${L.esc(u.name || 'your')} numbers…</p>`;
+    box.innerHTML = `<h1>Prospero Wrapped</h1><div class="spinner"></div><p class="msg" id="st">Crunching ${L.esc(u.name || 'your')} numbers…</p>`;
     try { present(await analyze(u, year, m => { const st = box.querySelector('#st'); if (st) st.textContent = m; })); }
     catch (e) { render(`<span class="err">${L.esc(e.message)}</span>`); }
   };

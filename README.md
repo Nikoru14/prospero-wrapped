@@ -1,10 +1,10 @@
-# PS5 Wrapped
+# Prospero Wrapped
 
 A "year in review" slideshow for jailbroken PS5 consoles, built from data stored on the console, for every user on it. No PSN account or Sony servers needed.
 
 ## How it works
 ```
-PS5 ── ps5-wrapped.elf (payload, port 8686) ── read-only API ──► your phone/PC browser
+PS5 ── prospero-wrapped.elf (payload, port 8686) ── read-only API ──► your phone/PC browser
                                                                  ├─ "Who's watching?" user picker
                                                                  ├─ analyzer (runs in the browser)
                                                                  └─ animated slideshow
@@ -26,7 +26,7 @@ Paths and schema notes come from [phantomptr/ps5upload](https://github.com/phant
 
 ## Use it
 1. Jailbreak the console and start an ELF loader (port 9021).
-2. Send `ps5-wrapped.elf`, using your payload sender or `make -C payload send PS5_HOST=<PS5 IP>`.
+2. Send `prospero-wrapped.elf`, using your payload sender or `make -C payload send PS5_HOST=<PS5 IP>`.
 3. On your phone or PC (same network) open `http://<PS5 IP>:8686`.
 4. Pick a user and a year. When you're done, open `http://<PS5 IP>:8686/api/quit` to stop the payload.
 
@@ -36,9 +36,9 @@ If something comes out empty, press **Download diagnostics** on the user screen.
 ```bash
 cd payload
 ./fetch-sqlite.sh                                  # SQLite amalgamation -> third_party/sqlite3
-make PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk          # -> ps5-wrapped.elf
+make PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk          # -> prospero-wrapped.elf
 make host                                          # Linux build for testing
-WRAPPED_ROOT=/path/to/fake/console ./ps5-wrapped-host   # serves a fake console tree on :8686
+WRAPPED_ROOT=/path/to/fake/console ./prospero-wrapped-host   # serves a fake console tree on :8686
 ```
 
 ## API (payload)
